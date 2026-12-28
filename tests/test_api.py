@@ -1,0 +1,104 @@
+import io
+import json
+import unittest
+
+from app.api import create_app
+from app.config import Settings
+
+
+class ApiTests(unittest.TestCase):
+    def setUp(self):
+        self.app = create_app(Settings(database_path=":memory:", api_token="test-token"))
+
+    def request(self, method, path, payload=None, token=None, headers=None):
+        body = json.dumps(payload).encode("utf-8") if payload is not None else b""
+        environ = {
+            "REQUEST_METHOD": method,
+            "PATH_INFO": path.split("?", 1)[0],
+            "QUERY_STRING": path.split("?", 1)[1] if "?" in path else "",
+            "CONTENT_TYPE": "application/json",
+            "CONTENT_LENGTH": str(len(body)),
+            "wsgi.input": io.BytesIO(body),
+            "REMOTE_ADDR": "127.0.0.1",
+        }
+        if token:
+            environ["HTTP_AUTHORIZATION"] = f"Bearer {token}"
+        for key, value in (headers or {}).items():
+            environ[key] = value
+        captured = {}
+        result = self.app(environ, lambda status, response_headers: captured.update(
+            status=status, headers=dict(response_headers)
+        ))
+        return int(captured["status"].split()[0]), json.loads(b"".join(result)), captured["headers"]
+
+    def test_health(self):
+        status, payload, _ = self.request("GET", "/healthz")
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["status"], "ok")
+
+    def test_mutations_require_token(self):
+        status, payload, _ = self.request("POST", "/api/v1/services", {"name": "Tap"})
+        self.assertEqual(status, 401)
+        self.assertEqual(payload["error"], "unauthorized")
+
+    def test_service_create_verify_and_nearby_search(self):
+        payload = {
+            "name": "Ward Water Point", "category": "water",
+            "latitude": 26.8467, "longitude": 80.9462, "address": "Ward 12",
+        }
+        status, created, _ = self.request("POST", "/api/v1/services", payload, "test-token")
+        self.assertEqual(status, 201)
+        status, _, _ = self.request(
+            "POST", f"/api/v1/services/{created['id']}/verify", {}, "test-token"
+        )
+        self.assertEqual(status, 200)
+        status, result, _ = self.request(
+            "GET", "/api/v1/services?latitude=26.8467&longitude=80.9462&radius_km=2"
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["pagination"]["total"], 1)
+        self.assertEqual(result["items"][0]["service"]["name"], "Ward Water Point")
+
+    def test_report_submission_and_moderation(self):
+        payload = {
+            "name": "Local Pharmacy", "category": "pharmacy",
+            "latitude": 26.8, "longitude": 80.9, "address": "Ward 5",
+        }
+        _, created, _ = self.request("POST", "/api/v1/services", payload, "test-token")
+        status, report, _ = self.request(
+            "POST", f"/api/v1/services/{created['id']}/reports",
+            {"reason": "incorrect_hours", "details": "Hours changed"},
+        )
+        self.assertEqual(status, 201)
+        status, resolved, _ = self.request(
+            "POST", f"/api/v1/reports/{report['id']}/review",
+            {"status": "resolved"}, "test-token",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(resolved["status"], "resolved")
+
+    def test_unknown_fields_are_rejected(self):
+        status, payload, _ = self.request(
+            "POST", "/api/v1/services",
+            {"name": "Tap", "category": "water", "latitude": 0, "longitude": 0,
+             "address": "A", "is_admin": True},
+            "test-token",
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(payload["error"], "invalid_request")
+
+    def test_stale_quality_endpoint_is_operator_only(self):
+        status, payload, _ = self.request("GET", "/api/v1/quality/stale")
+        self.assertEqual(status, 401)
+        self.assertEqual(payload["error"], "unauthorized")
+
+        status, payload, _ = self.request(
+            "GET", "/api/v1/quality/stale", token="test-token"
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["older_than_days"], 180)
+        self.assertEqual(payload["items"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

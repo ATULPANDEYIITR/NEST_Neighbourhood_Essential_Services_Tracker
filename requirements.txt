@@ -1,0 +1,3 @@
+# The application core uses only the Python standard library.
+# Gunicorn is used as the production WSGI process manager in the container.
+gunicorn>=23.0,<24.0
