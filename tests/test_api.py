@@ -87,6 +87,18 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertEqual(payload["error"], "invalid_request")
 
+    def test_stale_quality_endpoint_is_operator_only(self):
+        status, payload, _ = self.request("GET", "/api/v1/quality/stale")
+        self.assertEqual(status, 401)
+        self.assertEqual(payload["error"], "unauthorized")
+
+        status, payload, _ = self.request(
+            "GET", "/api/v1/quality/stale", token="test-token"
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["older_than_days"], 180)
+        self.assertEqual(payload["items"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -15,6 +15,7 @@ from app.analytics.service_coverage import coverage_summary
 from app.config import Settings
 from app.database import SQLiteDatabase
 from app.models import ReportStatus
+from app.quality import stale_listings
 from app.repositories import (
     AuditRepository, ConcurrentUpdateError, ReportRepository, ServiceRepository,
 )
@@ -117,7 +118,8 @@ class NestApplication:
         query = self._query(environ)
 
         if method == "GET" and path == "/healthz":
-            self.database._connection.execute("SELECT 1").fetchone()
+            with self.database.read() as connection:
+                connection.execute("SELECT 1").fetchone()
             return 200, {"status": "ok", "database": "ok"}, []
 
         if method == "GET" and path == "/api/v1/services":
@@ -255,6 +257,17 @@ class NestApplication:
             reports = self.report_repository.list(limit=500) if operator else []
             return 200, coverage_summary(services, reports), []
 
+        if method == "GET" and path == "/api/v1/quality/stale":
+            self._operator(environ)
+            listings = self.catalog.list_services(limit=500, offset=0)
+            stale = stale_listings(
+                listings, older_than_days=self.settings.stale_after_days
+            )
+            return 200, {
+                "older_than_days": self.settings.stale_after_days,
+                "items": [item.to_dict() for item in stale],
+            }, []
+
         return 404, {"error": "route_not_found", "message": "The requested route does not exist"}, []
 
     def __call__(self, environ: dict[str, Any], start_response: Callable[..., Any]) -> list[bytes]:
@@ -294,5 +307,3 @@ class NestApplication:
 def create_app(settings: Settings | None = None) -> NestApplication:
     return NestApplication(settings)
 
-
-application = create_app()

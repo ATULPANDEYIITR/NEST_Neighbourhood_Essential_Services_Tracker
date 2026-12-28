@@ -241,6 +241,22 @@
     });
   }
 
+  async function loadStale() {
+    requireOperator();
+    const target = byId("stale-results");
+    target.replaceChildren();
+    const data = await api("/api/v1/quality/stale");
+    if (!data.items.length) {
+      target.appendChild(node("p", "helper-text", "No listings exceed the stale-record threshold."));
+    }
+    data.items.forEach(function (service) {
+      target.appendChild(renderQueueCard(
+        service.name,
+        service.address + " · Last updated " + service.updated_at
+      ));
+    });
+  }
+
   async function loadCoverage() {
     const data = await api("/api/v1/analytics/coverage");
     const target = byId("coverage-results");
@@ -324,6 +340,10 @@
   });
   byId("load-coverage").addEventListener("click", function () {
     loadCoverage().then(function () { setStatus(byId("operator-status"), "Coverage metrics refreshed.", false); })
+      .catch(function (error) { setStatus(byId("operator-status"), error.message, true); });
+  });
+  byId("load-stale").addEventListener("click", function () {
+    loadStale().then(function () { setStatus(byId("operator-status"), "Stale listings loaded for review.", false); })
       .catch(function (error) { setStatus(byId("operator-status"), error.message, true); });
   });
   byId("new-service-form").addEventListener("submit", submitNewService);

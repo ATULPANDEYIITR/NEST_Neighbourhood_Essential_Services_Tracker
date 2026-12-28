@@ -2,7 +2,7 @@
 
 NEST is a community-maintained application for discovering and maintaining information about neighbourhood essentials such as drinking-water points, public toilets, pharmacies, healthcare facilities, repair shops, groceries, and shelters.
 
-The current release provides a validated Python domain model, transactional SQLite persistence, verified-only public discovery, proximity search, accessibility filters, community correction reports, operator verification, duplicate checks, audit events, coverage analytics, a JSON REST API, database backup, Docker deployment, and GitHub Actions CI.
+The current release provides a validated Python domain model, transactional SQLite persistence, verified-only public discovery, proximity search, accessibility filters, community correction reports, operator verification, duplicate checks, stale-listing review, audit events, coverage analytics, a responsive browser interface, a JSON REST API, database backup, Docker deployment, and GitHub Actions CI.
 
 ## Capabilities
 
@@ -58,6 +58,7 @@ The application is available at http://localhost:8000. Persisted data lives in t
 - GET /api/v1/reports (operator token)
 - POST /api/v1/reports/{id}/review (operator token)
 - GET /api/v1/analytics/coverage
+- GET /api/v1/quality/stale (operator token)
 
 See the API documentation for request payloads, filters, status codes, and authentication.
 

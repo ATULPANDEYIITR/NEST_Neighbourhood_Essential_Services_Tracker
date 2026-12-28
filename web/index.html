@@ -116,12 +116,17 @@
           <button class="button button-secondary" id="load-pending" type="button">Load pending listings</button>
           <button class="button button-secondary" id="load-reports" type="button">Load open reports</button>
           <button class="button button-secondary" id="load-coverage" type="button">Refresh coverage metrics</button>
+          <button class="button button-secondary" id="load-stale" type="button">Review stale listings</button>
         </div>
         <p id="operator-status" class="status-line" role="status" aria-live="polite"></p>
         <div class="operator-grid">
           <section><h3>Pending verification</h3><div id="pending-results" class="stack-list"></div></section>
           <section><h3>Community reports</h3><div id="report-results" class="stack-list"></div></section>
         </div>
+        <section class="metrics-section">
+          <h3>Stale listings for review</h3>
+          <div id="stale-results" class="stack-list"><p class="helper-text">Load the stale-listing review to find records needing a freshness check.</p></div>
+        </section>
         <section class="metrics-section">
           <h3>Coverage overview</h3>
           <div id="coverage-results" class="metric-grid"><p class="helper-text">Load metrics to view current catalogue coverage.</p></div>

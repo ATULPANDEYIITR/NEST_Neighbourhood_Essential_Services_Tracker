@@ -23,6 +23,7 @@ Set a strong random token in the process environment. If no token is configured,
 | GET | /reports?status=open | Operator | Read moderation queue |
 | POST | /reports/{id}/review | Operator | Resolve or dismiss a report |
 | GET | /analytics/coverage | Public summary; operator sees all statuses and reports | Coverage metrics |
+| GET | /quality/stale | Operator | Find listings beyond the configured freshness threshold |
 
 ## Discovery parameters
 
@@ -33,6 +34,8 @@ Nearby search requires both coordinates:
 GET /services?latitude=26.8467&longitude=80.9462&radius_km=5
 
 Accessibility filters use boolean parameters: wheelchair_accessible, accessible_toilet, step_free_access, hearing_support, and visual_support. Multiple enabled filters use AND semantics. Public discovery returns verified records only.
+
+Operators can review stale records with GET /quality/stale. The response includes the configured older_than_days threshold and the matching listing records. The threshold is controlled by NEST_STALE_AFTER_DAYS.
 
 ## Create a service
 
