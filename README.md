@@ -80,6 +80,9 @@ app/
   repositories.py       Persistence and audit repositories
   security.py           Bearer-token validation
   cli.py                Operational commands
+  static.py             Allow-listed static file middleware
+  web.py                Combined browser and API WSGI entry point
+web/                    Responsive browser client and service worker
 tests/                  Unit and WSGI integration tests
 docs/                   Architecture, API, security, operations
 .github/workflows/      CI checks

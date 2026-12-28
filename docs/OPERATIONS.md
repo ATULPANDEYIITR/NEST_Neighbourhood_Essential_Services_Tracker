@@ -17,7 +17,7 @@ Configure the database with NEST_DATABASE_PATH. For local API work, create a ran
 python -m app.cli serve --host 127.0.0.1 --port 8000
 ~~~
 
-The built-in WSGI server is for development only.
+The built-in WSGI server is for development only. Open http://127.0.0.1:8000/ in a browser for the resident discovery interface and operator console. The API is served on the same origin under /api/v1. Geolocation is optional and is requested only when a resident selects Use my location.
 
 ## Docker
 
@@ -43,6 +43,7 @@ For off-host retention, copy the resulting backup to a separately controlled sto
 
 ## Diagnostics
 
+- Browser application: GET /
 - Health: GET /healthz
 - Logs: docker compose logs --tail=200 nest
 - CI: inspect the GitHub Actions run for the commit.
