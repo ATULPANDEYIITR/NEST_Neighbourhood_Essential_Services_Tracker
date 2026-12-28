@@ -81,6 +81,12 @@ class SQLiteDatabase:
             self._connection.executescript(SCHEMA)
 
     @contextmanager
+    def read(self) -> Iterator[sqlite3.Connection]:
+        """Serialize access to the shared connection without reserving a write lock."""
+        with self._lock:
+            yield self._connection
+
+    @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
         with self._lock:
             self._connection.execute("BEGIN IMMEDIATE")

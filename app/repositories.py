@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from dataclasses import replace
 from typing import Any
 
 from app.database import SQLiteDatabase
@@ -31,24 +30,23 @@ class ServiceRepository:
         )
 
     def create(self, listing: ServiceListing) -> ServiceListing:
-        values = listing
         with self.database.transaction() as connection:
             cursor = connection.execute(
                 """INSERT INTO services
                 (name,category,description,address,latitude,longitude,phone,opening_hours,
                  accessibility,status,created_at,updated_at,verified_at,created_by,version)
                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (values.name, values.category.value, values.description, values.address,
-                 values.latitude, values.longitude, values.phone, values.opening_hours,
-                 json.dumps(values.accessibility.to_dict(), separators=(",", ":"), sort_keys=True),
-                 values.status.value, values.created_at, values.updated_at, values.verified_at,
-                 values.created_by, values.version),
+                (listing.name, listing.category.value, listing.description, listing.address,
+                 listing.latitude, listing.longitude, listing.phone, listing.opening_hours,
+                 json.dumps(listing.accessibility.to_dict(), separators=(",", ":"), sort_keys=True),
+                 listing.status.value, listing.created_at, listing.updated_at, listing.verified_at,
+                 listing.created_by, listing.version),
             )
             listing_id = int(cursor.lastrowid)
         return self.get(listing_id)  # type: ignore[return-value]
 
     def get(self, listing_id: int) -> ServiceListing | None:
-        with self.database.transaction() as connection:
+        with self.database.read() as connection:
             row = connection.execute("SELECT * FROM services WHERE id = ?", (listing_id,)).fetchone()
         return self._from_row(row) if row else None
 
@@ -65,7 +63,7 @@ class ServiceRepository:
             params.append(status.value)
         where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
         params.extend((limit, offset))
-        with self.database.transaction() as connection:
+        with self.database.read() as connection:
             rows = connection.execute(
                 f"SELECT * FROM services{where} ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?",
                 params,
@@ -119,12 +117,12 @@ class ReportRepository:
         return self.get(report_id)  # type: ignore[return-value]
 
     def get(self, report_id: int) -> CommunityReport | None:
-        with self.database.transaction() as connection:
+        with self.database.read() as connection:
             row = connection.execute("SELECT * FROM reports WHERE id = ?", (report_id,)).fetchone()
         return self._from_row(row) if row else None
 
     def list(self, *, status: ReportStatus | None = None, limit: int = 100) -> list[CommunityReport]:
-        with self.database.transaction() as connection:
+        with self.database.read() as connection:
             if status is None:
                 rows = connection.execute(
                     "SELECT * FROM reports ORDER BY created_at DESC, id DESC LIMIT ?", (limit,)

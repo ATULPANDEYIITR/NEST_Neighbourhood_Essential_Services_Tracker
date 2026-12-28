@@ -1,7 +1,6 @@
 import unittest
 
 from app.database import SQLiteDatabase
-from app.models import ServiceListing
 from app.repositories import AuditRepository, ReportRepository, ServiceRepository
 from app.reports import ReportManager
 from app.services import ServiceCatalog
@@ -35,7 +34,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertTrue(result.verified_at)
 
     def test_duplicate_requires_operator_override(self):
-        first = self.create()
+        self.create()
         second = self.create()
         with self.assertRaises(DuplicateListingError):
             self.verification.verify(second.id, actor="operator-1")
