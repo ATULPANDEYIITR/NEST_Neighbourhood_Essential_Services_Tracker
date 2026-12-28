@@ -1,4 +1,4 @@
-"""SQLite connection management and idempotent schema initialization."""
+"""SQLite connection management and versioned schema initialization."""
 
 from __future__ import annotations
 
@@ -77,8 +77,10 @@ class SQLiteDatabase:
         self.initialize()
 
     def initialize(self) -> None:
+        from app.migrations import apply_migrations
+
         with self._lock:
-            self._connection.executescript(SCHEMA)
+            apply_migrations(self._connection)
 
     @contextmanager
     def read(self) -> Iterator[sqlite3.Connection]:
@@ -94,7 +96,8 @@ class SQLiteDatabase:
                 yield self._connection
                 self._connection.execute("COMMIT")
             except Exception:
-                self._connection.execute("ROLLBACK")
+                if self._connection.in_transaction:
+                    self._connection.execute("ROLLBACK")
                 raise
 
     def close(self) -> None:

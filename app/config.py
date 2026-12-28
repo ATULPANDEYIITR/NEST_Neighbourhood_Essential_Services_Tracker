@@ -39,12 +39,19 @@ class Settings:
             raise ValueError("NEST_MAX_SEARCH_RADIUS_KM must be numeric") from exc
         if not 0 < radius <= 500:
             raise ValueError("NEST_MAX_SEARCH_RADIUS_KM must be greater than 0 and at most 500")
+        token = os.getenv("NEST_API_TOKEN") or None
+        if token and len(token) < 32:
+            raise ValueError("NEST_API_TOKEN must contain at least 32 characters")
+        max_page_size = _positive_int("NEST_MAX_PAGE_SIZE", 100, maximum=500)
+        default_page_size = _positive_int("NEST_DEFAULT_PAGE_SIZE", 25, maximum=100)
+        if default_page_size > max_page_size:
+            raise ValueError("NEST_DEFAULT_PAGE_SIZE cannot exceed NEST_MAX_PAGE_SIZE")
         return cls(
             database_path=os.getenv("NEST_DATABASE_PATH", "data/nest.sqlite3"),
-            api_token=os.getenv("NEST_API_TOKEN") or None,
+            api_token=token,
             max_request_bytes=_positive_int("NEST_MAX_REQUEST_BYTES", 1_048_576, maximum=10_485_760),
-            default_page_size=_positive_int("NEST_DEFAULT_PAGE_SIZE", 25, maximum=100),
-            max_page_size=_positive_int("NEST_MAX_PAGE_SIZE", 100, maximum=500),
+            default_page_size=default_page_size,
+            max_page_size=max_page_size,
             max_search_radius_km=radius,
             stale_after_days=_positive_int("NEST_STALE_AFTER_DAYS", 180, maximum=3650),
             log_level=os.getenv("NEST_LOG_LEVEL", "INFO").upper(),

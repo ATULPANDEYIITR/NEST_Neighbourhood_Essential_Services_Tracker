@@ -26,11 +26,19 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-      - name: Install lint tool
-        run: python -m pip install --upgrade pip ruff
+      - name: Install quality tools
+        run: python -m pip install --upgrade pip ruff pip-audit
       - name: Compile modules
         run: python -m compileall -q app tests
       - name: Run unit and integration tests
         run: python -m unittest discover -s tests -v
       - name: Lint
         run: ruff check app tests
+      - name: Audit Python dependencies
+        run: pip-audit --requirement requirements.txt
+      - name: Validate Compose configuration
+        env:
+          NEST_API_TOKEN: ci-only-token-not-used-outside-this-job-0123456789
+        run: docker compose config --quiet
+      - name: Build Docker image
+        run: docker build --tag nest:ci .
