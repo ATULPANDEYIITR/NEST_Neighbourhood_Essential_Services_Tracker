@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import argparse
 import logging
+from pathlib import Path
 from wsgiref.simple_server import make_server
 
 from app.api import create_app
 from app.backup import backup_database
 from app.config import Settings
 from app.database import SQLiteDatabase
+from app.static import StaticFiles
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -40,7 +42,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "serve":
         if not 1 <= args.port <= 65535:
             raise SystemExit("port must be between 1 and 65535")
-        application = create_app(settings)
+        application = StaticFiles(
+            create_app(settings), Path(__file__).resolve().parent.parent / "web"
+        )
         with make_server(args.host, args.port, application) as server:
             print(f"NEST development server listening on http://{args.host}:{args.port}")
             server.serve_forever()

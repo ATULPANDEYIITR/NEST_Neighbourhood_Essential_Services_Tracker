@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <meta name="description" content="Find and maintain verified neighbourhood essential services.">
+  <title>NEST | Neighbourhood Services</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/styles.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="NEST home">
+      <span class="brand-mark" aria-hidden="true">N</span>
+      <span><strong>NEST</strong><small>Neighbourhood Essential Services Tracker</small></span>
+    </a>
+    <nav aria-label="Main navigation">
+      <a href="#discover">Discover</a>
+      <a href="#community">Community</a>
+      <a href="#operator">Operator</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <p class="eyebrow">COMMUNITY-VERIFIED LOCAL INFORMATION</p>
+        <h1>Essential services, <span>closer to home.</span></h1>
+        <p class="hero-copy">Find nearby drinking-water points, public toilets, pharmacies, healthcare, repair services and more. Help keep local information accurate.</p>
+        <a class="button button-primary" href="#discover">Find a service</a>
+      </div>
+      <aside class="hero-panel" aria-label="NEST principles">
+        <p class="eyebrow">BUILT AROUND TRUST</p>
+        <div class="principle"><span class="principle-number">01</span><span><strong>Verified listings</strong><small>Operator-reviewed public records</small></span></div>
+        <div class="principle"><span class="principle-number">02</span><span><strong>Accessible discovery</strong><small>Search by real access features</small></span></div>
+        <div class="principle"><span class="principle-number">03</span><span><strong>Community corrections</strong><small>Report outdated information</small></span></div>
+      </aside>
+    </section>
+
+    <section id="discover" class="section">
+      <div class="section-heading">
+        <div><p class="eyebrow">EXPLORE YOUR AREA</p><h2>Find a neighbourhood service</h2></div>
+        <span class="section-note">Only verified listings appear in public results.</span>
+      </div>
+      <form id="search-form" class="search-panel">
+        <div class="field-grid">
+          <label>Service category
+            <select id="category">
+              <option value="">All categories</option>
+              <option value="water">Drinking water</option>
+              <option value="public_toilet">Public toilets</option>
+              <option value="pharmacy">Pharmacy</option>
+              <option value="healthcare">Healthcare</option>
+              <option value="repair">Repair services</option>
+              <option value="grocery">Grocery</option>
+              <option value="shelter">Shelter</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+          <label>Search radius (km)
+            <input id="radius" type="number" min="0.1" max="50" step="0.1" value="5">
+          </label>
+          <label>Latitude
+            <input id="latitude" type="number" min="-90" max="90" step="any" placeholder="26.8467">
+          </label>
+          <label>Longitude
+            <input id="longitude" type="number" min="-180" max="180" step="any" placeholder="80.9462">
+          </label>
+        </div>
+        <div class="search-actions">
+          <button class="button button-primary" type="submit">Search services</button>
+          <button class="button button-secondary" id="use-location" type="button">Use my location</button>
+          <span class="helper-text">Location is requested only when you select the button.</span>
+        </div>
+        <fieldset class="accessibility-filters">
+          <legend>Accessibility requirements</legend>
+          <label><input type="checkbox" name="wheelchair_accessible"> Wheelchair accessible</label>
+          <label><input type="checkbox" name="accessible_toilet"> Accessible toilet</label>
+          <label><input type="checkbox" name="step_free_access"> Step-free access</label>
+          <label><input type="checkbox" name="hearing_support"> Hearing support</label>
+          <label><input type="checkbox" name="visual_support"> Visual support</label>
+        </fieldset>
+      </form>
+      <p id="search-status" class="status-line" role="status" aria-live="polite"></p>
+      <div id="service-results" class="result-grid" aria-live="polite"></div>
+    </section>
+
+    <section id="community" class="section community-section">
+      <div class="section-heading">
+        <div><p class="eyebrow">KEEP INFORMATION CURRENT</p><h2>Community-powered accuracy</h2></div>
+        <p class="section-note">Found a closed facility or incorrect details? Open a report from its result card.</p>
+      </div>
+      <div class="community-grid">
+        <article class="info-card"><span class="info-icon" aria-hidden="true">01</span><h3>Discover</h3><p>Search verified local facilities by category, distance and accessibility needs.</p></article>
+        <article class="info-card"><span class="info-icon" aria-hidden="true">02</span><h3>Contribute</h3><p>Submit missing service listings. New listings remain pending until reviewed.</p></article>
+        <article class="info-card"><span class="info-icon" aria-hidden="true">03</span><h3>Improve</h3><p>Report outdated details so operators can review and resolve corrections.</p></article>
+      </div>
+    </section>
+
+    <section id="operator" class="section operator-section">
+      <div class="section-heading">
+        <div><p class="eyebrow">RESTRICTED WORKSPACE</p><h2>Operator console</h2></div>
+        <span class="operator-tag">Operator token required</span>
+      </div>
+      <div class="operator-panel">
+        <div class="token-row">
+          <label for="operator-token">Operator bearer token
+            <input id="operator-token" type="password" autocomplete="off" placeholder="Paste your NEST_API_TOKEN">
+          </label>
+          <button class="button button-secondary" id="activate-token" type="button">Use for this tab</button>
+        </div>
+        <p class="helper-text">The token stays in page memory and is not saved to browser storage. Clear the field and reload the page to end this session.</p>
+        <div class="operator-actions">
+          <button class="button button-secondary" id="load-pending" type="button">Load pending listings</button>
+          <button class="button button-secondary" id="load-reports" type="button">Load open reports</button>
+          <button class="button button-secondary" id="load-coverage" type="button">Refresh coverage metrics</button>
+        </div>
+        <p id="operator-status" class="status-line" role="status" aria-live="polite"></p>
+        <div class="operator-grid">
+          <section><h3>Pending verification</h3><div id="pending-results" class="stack-list"></div></section>
+          <section><h3>Community reports</h3><div id="report-results" class="stack-list"></div></section>
+        </div>
+        <section class="metrics-section">
+          <h3>Coverage overview</h3>
+          <div id="coverage-results" class="metric-grid"><p class="helper-text">Load metrics to view current catalogue coverage.</p></div>
+        </section>
+      </div>
+
+      <details class="contribute-panel">
+        <summary>Submit a new service listing</summary>
+        <form id="new-service-form" class="field-grid contribute-form">
+          <label>Service name<input name="name" maxlength="160" required></label>
+          <label>Category
+            <select name="category" required>
+              <option value="water">Drinking water</option><option value="public_toilet">Public toilet</option>
+              <option value="pharmacy">Pharmacy</option><option value="healthcare">Healthcare</option>
+              <option value="repair">Repair</option><option value="grocery">Grocery</option>
+              <option value="shelter">Shelter</option><option value="other">Other</option>
+            </select>
+          </label>
+          <label>Address<input name="address" maxlength="300" required></label>
+          <label>Latitude<input name="latitude" type="number" min="-90" max="90" step="any" required></label>
+          <label>Longitude<input name="longitude" type="number" min="-180" max="180" step="any" required></label>
+          <label class="field-wide">Description<textarea name="description" maxlength="2000" rows="3"></textarea></label>
+          <fieldset class="accessibility-filters field-wide">
+            <legend>Available accessibility features</legend>
+            <label><input type="checkbox" name="wheelchair_accessible"> Wheelchair accessible</label>
+            <label><input type="checkbox" name="accessible_toilet"> Accessible toilet</label>
+            <label><input type="checkbox" name="step_free_access"> Step-free access</label>
+            <label><input type="checkbox" name="hearing_support"> Hearing support</label>
+            <label><input type="checkbox" name="visual_support"> Visual support</label>
+          </fieldset>
+          <div class="field-wide"><button class="button button-primary" type="submit">Submit for verification</button></div>
+        </form>
+      </details>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span><strong>NEST</strong> · Neighbourhood Essential Services Tracker</span>
+    <span>Community information should be checked before travel.</span>
+  </footer>
+</body>
+</html>
