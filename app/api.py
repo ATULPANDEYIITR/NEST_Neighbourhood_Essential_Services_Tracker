@@ -58,6 +58,7 @@ class NestApplication:
         service_repository = ServiceRepository(self.database)
         report_repository = ReportRepository(self.database)
         audit_repository = AuditRepository(self.database)
+        self.audit_repository = audit_repository
         self.catalog = ServiceCatalog(service_repository, report_repository, audit_repository)
         self.report_repository = report_repository
         self.reports = ReportManager(self.catalog, report_repository)
@@ -269,6 +270,34 @@ class NestApplication:
                 raise ValueError("status is required")
             report = self.reports.review(int(review_match.group(1)), status, actor="api-operator")
             return 200, report.to_dict(), []
+
+        if method == "GET" and path == "/api/v1/audit-events":
+            self._operator(environ)
+            page = self._int(query, "page", 1)
+            page_size = self._int(query, "page_size", self.settings.default_page_size)
+            if page < 1 or not 1 <= page_size <= self.settings.max_page_size:
+                raise ValueError("page must be positive and page_size must be within the configured limit")
+            filters: dict[str, str] = {}
+            for name in ("actor", "action", "entity_type", "entity_id"):
+                value = query.get(name)
+                if value is not None:
+                    if len(value) > 160:
+                        raise ValueError(f"{name} filter must not exceed 160 characters")
+                    filters[name] = value
+            items, total = self.audit_repository.list(
+                **filters,
+                limit=page_size,
+                offset=(page - 1) * page_size,
+            )
+            return 200, {
+                "items": items,
+                "pagination": {
+                    "page": page,
+                    "page_size": page_size,
+                    "total": total,
+                    "pages": (total + page_size - 1) // page_size,
+                },
+            }, []
 
         if method == "GET" and path == "/api/v1/analytics/coverage":
             operator = is_authorized(environ, self.settings.api_token)

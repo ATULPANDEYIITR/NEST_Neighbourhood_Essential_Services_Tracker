@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added a paginated operator audit-history API and activity panel.
+
 ## 0.2.0 - 2026-12-28
 
 - Replaced starter stubs with validated domain models and SQLite persistence.

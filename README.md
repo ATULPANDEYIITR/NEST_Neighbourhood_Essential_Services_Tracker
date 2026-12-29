@@ -10,7 +10,7 @@ The current release provides a validated Python domain model, transactional SQLi
 - **Location search:** distance-aware discovery using validated coordinates and Haversine distance.
 - **Accessibility:** wheelchair access, accessible toilets, step-free access, hearing support, and visual support filters.
 - **Community corrections:** submit reports about inaccurate or outdated listings and process an operator moderation queue.
-- **Trust and quality:** pending/verified/rejected states, conservative duplicate candidates, stale-listing checks, completeness scoring, and audit events.
+- **Trust and quality:** pending/verified/rejected states, conservative duplicate candidates, stale-listing checks, completeness scoring, audit events, and a paginated operator activity feed.
 - **Analytics:** category counts, verification rate, accessibility coverage, and report status summaries.
 - **Security:** bearer-token protection for operator operations, constant-time token comparison, privacy-preserving SQLite-backed public-report rate limiting, input validation, size limits, parameterized SQL, safe error responses, and optimistic concurrency.
 - **Operations:** SQLite online backup, health endpoint, non-root Docker image, Compose configuration, and CI tests.
@@ -59,6 +59,7 @@ The application is available at http://localhost:8000. Persisted data lives in t
 - POST /api/v1/reports/{id}/review (operator token)
 - GET /api/v1/analytics/coverage
 - GET /api/v1/quality/stale (operator token)
+- GET /api/v1/audit-events (operator token, filters and pagination)
 
 See the API documentation for request payloads, filters, status codes, and authentication.
 

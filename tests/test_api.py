@@ -110,6 +110,40 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertEqual(payload["error"], "invalid_request")
 
+    def test_audit_history_is_operator_only_filtered_and_paginated(self):
+        payload = {
+            "name": "Audit Pharmacy", "category": "pharmacy",
+            "latitude": 26.8, "longitude": 80.9, "address": "Ward 9",
+        }
+        _, created, _ = self.request(
+            "POST", "/api/v1/services", payload, "test-token"
+        )
+        self.request(
+            "POST", f"/api/v1/services/{created['id']}/verify", {}, "test-token"
+        )
+
+        status, denied, _ = self.request("GET", "/api/v1/audit-events")
+        self.assertEqual(status, 401)
+        self.assertEqual(denied["error"], "unauthorized")
+
+        status, result, _ = self.request(
+            "GET", "/api/v1/audit-events?action=service.verified&page=1&page_size=1",
+            token="test-token",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["pagination"]["total"], 1)
+        self.assertEqual(len(result["items"]), 1)
+        self.assertEqual(result["items"][0]["action"], "service.verified")
+        self.assertEqual(result["items"][0]["entity_type"], "service")
+
+        status, page, _ = self.request(
+            "GET", "/api/v1/audit-events?page=2&page_size=1", token="test-token"
+        )
+        self.assertEqual(status, 200)
+        self.assertGreaterEqual(page["pagination"]["total"], 2)
+        self.assertEqual(page["pagination"]["page"], 2)
+        self.assertEqual(len(page["items"]), 1)
+
     def test_stale_quality_endpoint_is_operator_only(self):
         status, payload, _ = self.request("GET", "/api/v1/quality/stale")
         self.assertEqual(status, 401)

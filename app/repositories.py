@@ -159,5 +159,56 @@ class AuditRepository:
             )
 
 
+    def list(
+        self,
+        *,
+        actor: str | None = None,
+        action: str | None = None,
+        entity_type: str | None = None,
+        entity_id: str | None = None,
+        limit: int = 25,
+        offset: int = 0,
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Return a filtered audit page and its total count."""
+        if not 1 <= limit <= 500 or offset < 0:
+            raise ValueError("audit limit must be 1..500 and offset must be non-negative")
+        clauses: list[str] = []
+        params: list[Any] = []
+        for column, value in (
+            ("actor", actor),
+            ("action", action),
+            ("entity_type", entity_type),
+            ("entity_id", entity_id),
+        ):
+            if value is not None:
+                clauses.append(f"{column} = ?")
+                params.append(value)
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self.database.read() as connection:
+            total = int(
+                connection.execute(
+                    f"SELECT COUNT(*) FROM audit_events{where}", params
+                ).fetchone()[0]
+            )
+            rows = connection.execute(
+                f"""SELECT id, actor, action, entity_type, entity_id, metadata, created_at
+                    FROM audit_events{where}
+                    ORDER BY id DESC LIMIT ? OFFSET ?""",
+                [*params, limit, offset],
+            ).fetchall()
+        events: list[dict[str, Any]] = []
+        for row in rows:
+            events.append({
+                "id": int(row["id"]),
+                "actor": row["actor"],
+                "action": row["action"],
+                "entity_type": row["entity_type"],
+                "entity_id": row["entity_id"],
+                "metadata": json.loads(row["metadata"]),
+                "created_at": row["created_at"],
+            })
+        return events, total
+
+
 class ConcurrentUpdateError(RuntimeError):
     """Raised when optimistic locking detects a stale update."""

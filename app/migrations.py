@@ -24,6 +24,18 @@ MIGRATIONS: tuple[tuple[int, str, str], ...] = (
             ON rate_limit_buckets(expires_at);
         """,
     ),
+    (
+        3,
+        "indexes for operator audit history queries",
+        """
+        CREATE INDEX IF NOT EXISTS idx_audit_created_id
+            ON audit_events(created_at DESC, id DESC);
+        CREATE INDEX IF NOT EXISTS idx_audit_action_created_id
+            ON audit_events(action, created_at DESC, id DESC);
+        CREATE INDEX IF NOT EXISTS idx_audit_actor_created_id
+            ON audit_events(actor, created_at DESC, id DESC);
+        """,
+    ),
 )
 
 

@@ -257,6 +257,31 @@
     });
   }
 
+  async function loadAuditEvents() {
+    requireOperator();
+    const target = byId("audit-results");
+    target.replaceChildren();
+    const data = await api("/api/v1/audit-events?page=1&page_size=25");
+    if (!data.items.length) {
+      target.appendChild(node("p", "helper-text", "No audit events have been recorded."));
+      return;
+    }
+    data.items.forEach(function (event) {
+      const card = renderQueueCard(
+        event.action + " · " + event.entity_type + " #" + event.entity_id,
+        event.actor + " · " + event.created_at
+      );
+      if (event.metadata && Object.keys(event.metadata).length) {
+        card.appendChild(node("p", "card-meta", JSON.stringify(event.metadata)));
+      }
+      target.appendChild(card);
+    });
+    target.appendChild(node(
+      "p", "helper-text",
+      "Showing " + data.items.length + " of " + data.pagination.total + " audit event(s)."
+    ));
+  }
+
   async function loadCoverage() {
     const data = await api("/api/v1/analytics/coverage");
     const target = byId("coverage-results");
@@ -345,6 +370,13 @@
   byId("load-stale").addEventListener("click", function () {
     loadStale().then(function () { setStatus(byId("operator-status"), "Stale listings loaded for review.", false); })
       .catch(function (error) { setStatus(byId("operator-status"), error.message, true); });
+  });
+  byId("load-audit").addEventListener("click", function () {
+    loadAuditEvents().then(function () {
+      setStatus(byId("operator-status"), "Audit history loaded.", false);
+    }).catch(function (error) {
+      setStatus(byId("operator-status"), error.message, true);
+    });
   });
   byId("new-service-form").addEventListener("submit", submitNewService);
 

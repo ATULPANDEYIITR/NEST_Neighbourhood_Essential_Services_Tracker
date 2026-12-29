@@ -10,6 +10,7 @@
 - Public listing reads expose verified listings only.
 - Error responses avoid stack traces and include request IDs; unexpected exceptions are logged server-side.
 - Public correction-report submissions use an atomic SQLite fixed-window rate limiter. Client addresses are HMAC-fingerprinted and raw addresses are not stored.
+- The audit-history endpoint is operator-only and uses parameterized filters, bounded pagination, and indexed query paths.
 - Rate-limit identity uses WSGI REMOTE_ADDR only; the application never trusts unvalidated X-Forwarded-For values.
 - API and rate-limit secrets are excluded from the Settings dataclass representation.
 - Responses include X-Content-Type-Options: nosniff and Cache-Control: no-store.
