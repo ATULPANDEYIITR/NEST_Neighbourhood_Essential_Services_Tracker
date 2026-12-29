@@ -119,6 +119,7 @@ GitHub Actions runs the test and lint suite on Python 3.11 and 3.13.
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [Prioritized engineering roadmap](docs/ROADMAP.md)
 - [API reference](docs/API.md)
 - [Security controls](docs/SECURITY.md)
 - [Operations and backup guide](docs/OPERATIONS.md)

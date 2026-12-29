@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Published a prioritized engineering roadmap covering security, platform, data, frontend, and operations.
+
 - Replaced capped catalogue scans with database-side filtering and exact pagination.
 - Added indexed geospatial bounding-box search with antimeridian and polar support.
 
