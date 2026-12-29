@@ -10,6 +10,20 @@ from app.database import SCHEMA
 
 MIGRATIONS: tuple[tuple[int, str, str], ...] = (
     (1, "initial service catalogue and community reporting schema", SCHEMA),
+    (
+        2,
+        "privacy-preserving public report rate-limit buckets",
+        """
+        CREATE TABLE IF NOT EXISTS rate_limit_buckets (
+            bucket_key TEXT PRIMARY KEY,
+            window_started_at INTEGER NOT NULL,
+            request_count INTEGER NOT NULL CHECK (request_count > 0),
+            expires_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_rate_limit_buckets_expiry
+            ON rate_limit_buckets(expires_at);
+        """,
+    ),
 )
 
 

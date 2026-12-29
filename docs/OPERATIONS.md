@@ -11,7 +11,7 @@ python -m app.cli init-db
 python -m unittest discover -s tests -v
 ~~~
 
-Configure the database with NEST_DATABASE_PATH. For local API work, create a random token and set NEST_API_TOKEN in the current shell. Start the development server with:
+Configure the database with NEST_DATABASE_PATH. Set a random NEST_API_TOKEN for operator access. Configure a separate NEST_RATE_LIMIT_SECRET (at least 32 characters) so rate-limit fingerprints remain stable if the operator token rotates. Public correction reports default to 10 submissions per client per 3600-second window; tune NEST_PUBLIC_REPORT_RATE_LIMIT and NEST_PUBLIC_REPORT_RATE_WINDOW_SECONDS as needed. The limiter is stored in SQLite and works across workers sharing that database, but not across separate hosts. Start the development server with:
 
 ~~~powershell
 python -m app.cli serve --host 127.0.0.1 --port 8000

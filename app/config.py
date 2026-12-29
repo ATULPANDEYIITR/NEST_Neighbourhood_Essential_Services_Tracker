@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 def _positive_int(name: str, default: int, *, maximum: int | None = None) -> int:
@@ -22,7 +22,10 @@ class Settings:
     """Runtime configuration; secrets are read only from the environment."""
 
     database_path: str = "data/nest.sqlite3"
-    api_token: str | None = None
+    api_token: str | None = field(default=None, repr=False)
+    rate_limit_secret: str | None = field(default=None, repr=False)
+    public_report_rate_limit: int = 10
+    public_report_rate_window_seconds: int = 3600
     max_request_bytes: int = 1_048_576
     default_page_size: int = 25
     max_page_size: int = 100
@@ -42,6 +45,13 @@ class Settings:
         token = os.getenv("NEST_API_TOKEN") or None
         if token and len(token) < 32:
             raise ValueError("NEST_API_TOKEN must contain at least 32 characters")
+        rate_limit_secret = os.getenv("NEST_RATE_LIMIT_SECRET") or token
+        if rate_limit_secret and len(rate_limit_secret) < 32:
+            raise ValueError("NEST_RATE_LIMIT_SECRET must contain at least 32 characters")
+        public_report_rate_limit = _positive_int("NEST_PUBLIC_REPORT_RATE_LIMIT", 10, maximum=1000)
+        public_report_rate_window_seconds = _positive_int(
+            "NEST_PUBLIC_REPORT_RATE_WINDOW_SECONDS", 3600, maximum=86_400
+        )
         max_page_size = _positive_int("NEST_MAX_PAGE_SIZE", 100, maximum=500)
         default_page_size = _positive_int("NEST_DEFAULT_PAGE_SIZE", 25, maximum=100)
         if default_page_size > max_page_size:
@@ -49,6 +59,9 @@ class Settings:
         return cls(
             database_path=os.getenv("NEST_DATABASE_PATH", "data/nest.sqlite3"),
             api_token=token,
+            rate_limit_secret=rate_limit_secret,
+            public_report_rate_limit=public_report_rate_limit,
+            public_report_rate_window_seconds=public_report_rate_window_seconds,
             max_request_bytes=_positive_int("NEST_MAX_REQUEST_BYTES", 1_048_576, maximum=10_485_760),
             default_page_size=default_page_size,
             max_page_size=max_page_size,

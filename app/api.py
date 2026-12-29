@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import secrets
 import uuid
 from http import HTTPStatus
 from typing import Any, Callable
@@ -19,6 +20,7 @@ from app.quality import stale_listings
 from app.repositories import (
     AuditRepository, ConcurrentUpdateError, ReportRepository, ServiceRepository,
 )
+from app.rate_limiting import PublicReportRateLimiter, RateLimitExceeded
 from app.reports import ReportManager
 from app.security import is_authorized
 from app.services import NotFoundError, ServiceCatalog
@@ -42,6 +44,17 @@ class NestApplication:
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or Settings.from_env()
         self.database = SQLiteDatabase(self.settings.database_path)
+        rate_limit_secret = (
+            self.settings.rate_limit_secret
+            or self.settings.api_token
+            or secrets.token_bytes(32)
+        )
+        self.report_rate_limiter = PublicReportRateLimiter(
+            self.database,
+            secret=rate_limit_secret,
+            limit=self.settings.public_report_rate_limit,
+            window_seconds=self.settings.public_report_rate_window_seconds,
+        )
         service_repository = ServiceRepository(self.database)
         report_repository = ReportRepository(self.database)
         audit_repository = AuditRepository(self.database)
@@ -221,6 +234,14 @@ class NestApplication:
 
         report_match = re.fullmatch(r"/api/v1/services/(\d+)/reports", path)
         if method == "POST" and report_match:
+            decision = self.report_rate_limiter.consume(str(environ.get("REMOTE_ADDR", "")))
+            rate_headers = [
+                ("RateLimit-Limit", str(decision.limit)),
+                ("RateLimit-Remaining", str(decision.remaining)),
+                ("RateLimit-Reset", str(decision.reset_at)),
+            ]
+            if not decision.allowed:
+                raise RateLimitExceeded(decision.retry_after, decision.limit, decision.reset_at)
             payload = self._read_json(environ)
             self._only_fields(payload, {"reason", "details", "reporter_id"})
             reason = payload.get("reason")
@@ -230,7 +251,7 @@ class NestApplication:
                 int(report_match.group(1)), reason, str(payload.get("details", "")),
                 reporter_id=payload.get("reporter_id"),
             )
-            return 201, report.to_dict(), []
+            return 201, report.to_dict(), rate_headers
 
         if method == "GET" and path == "/api/v1/reports":
             self._operator(environ)
@@ -274,6 +295,18 @@ class NestApplication:
         request_id = uuid.uuid4().hex
         try:
             status, payload, extra_headers = self.dispatch(environ)
+        except RateLimitExceeded as exc:
+            status, payload = 429, {
+                "error": "rate_limited",
+                "message": "Too many correction reports were submitted. Try again later.",
+                "retry_after_seconds": exc.retry_after,
+            }
+            extra_headers = [
+                ("Retry-After", str(exc.retry_after)),
+                ("RateLimit-Limit", str(exc.limit)),
+                ("RateLimit-Remaining", "0"),
+                ("RateLimit-Reset", str(exc.reset_at)),
+            ]
         except RequestTooLargeError as exc:
             status, payload, extra_headers = 413, {"error": "payload_too_large", "message": str(exc)}, []
         except ConfigurationError as exc:

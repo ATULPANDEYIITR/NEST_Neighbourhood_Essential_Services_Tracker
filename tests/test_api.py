@@ -77,6 +77,29 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(resolved["status"], "resolved")
 
+    def test_public_report_submission_is_rate_limited(self):
+        payload = {
+            "name": "Community Pharmacy", "category": "pharmacy",
+            "latitude": 26.8, "longitude": 80.9, "address": "Ward 6",
+        }
+        _, created, _ = self.request(
+            "POST", "/api/v1/services", payload, "test-token"
+        )
+        for index in range(10):
+            status, _, _ = self.request(
+                "POST", f"/api/v1/services/{created['id']}/reports",
+                {"reason": "incorrect_hours", "details": f"Correction {index}"},
+            )
+            self.assertEqual(status, 201)
+        status, response, headers = self.request(
+            "POST", f"/api/v1/services/{created['id']}/reports",
+            {"reason": "incorrect_hours", "details": "One more report"},
+        )
+        self.assertEqual(status, 429)
+        self.assertEqual(response["error"], "rate_limited")
+        self.assertGreaterEqual(int(headers["Retry-After"]), 1)
+        self.assertEqual(headers["RateLimit-Remaining"], "0")
+
     def test_unknown_fields_are_rejected(self):
         status, payload, _ = self.request(
             "POST", "/api/v1/services",

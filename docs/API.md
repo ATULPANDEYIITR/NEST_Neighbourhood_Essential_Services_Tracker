@@ -19,7 +19,7 @@ Set a strong random token in the process environment. If no token is configured,
 | POST | /services | Operator | Submit a listing (created as pending) |
 | PATCH | /services/{id} | Operator | Update a listing |
 | POST | /services/{id}/verify | Operator | Verify after duplicate checks |
-| POST | /services/{id}/reports | Public | Submit a community correction report |
+| POST | /services/{id}/reports | Public, rate limited | Submit a community correction report |
 | GET | /reports?status=open | Operator | Read moderation queue |
 | POST | /reports/{id}/review | Operator | Resolve or dismiss a report |
 | GET | /analytics/coverage | Public summary; operator sees all statuses and reports | Coverage metrics |
@@ -59,6 +59,8 @@ Example:
 
 ## Errors and concurrency
 
-Errors return an error code and a safe message. Common status codes: 400 invalid input, 401 missing/invalid token, 404 missing resource, 409 concurrent update or moderation conflict, 413 oversized request, 503 write API not configured. Responses include an X-Request-ID.
+Errors return an error code and a safe message. Common status codes: 400 invalid input, 401 missing/invalid token, 404 missing resource, 409 concurrent update or moderation conflict, 413 oversized request, 429 public report rate limit exceeded, 503 write API not configured. Public report responses include RateLimit-Limit, RateLimit-Remaining, and RateLimit-Reset; rejected requests include Retry-After. Responses include an X-Request-ID.
+
+Public correction reports are limited by NEST_PUBLIC_REPORT_RATE_LIMIT (default 10) per NEST_PUBLIC_REPORT_RATE_WINDOW_SECONDS (default 3600). The WSGI REMOTE_ADDR value is HMAC-fingerprinted; raw client addresses are not persisted. The application does not trust X-Forwarded-For. Configure the WSGI server and trusted reverse proxy so REMOTE_ADDR represents the actual client. Set a dedicated NEST_RATE_LIMIT_SECRET of at least 32 characters for stable fingerprints; NEST_API_TOKEN is used as a fallback.
 
 Updates return an ETag containing the listing version. Send that value in If-Match on a subsequent PATCH to detect stale edits.

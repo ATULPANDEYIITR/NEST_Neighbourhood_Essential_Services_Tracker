@@ -11,6 +11,8 @@ class SettingsTests(unittest.TestCase):
             settings = Settings.from_env()
         self.assertEqual(settings.default_page_size, 25)
         self.assertEqual(settings.max_page_size, 100)
+        self.assertEqual(settings.public_report_rate_limit, 10)
+        self.assertEqual(settings.public_report_rate_window_seconds, 3600)
         self.assertIsNone(settings.api_token)
 
     def test_short_operator_token_is_rejected(self):
