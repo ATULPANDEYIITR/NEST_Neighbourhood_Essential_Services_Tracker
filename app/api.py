@@ -11,10 +11,10 @@ from http import HTTPStatus
 from typing import Any, Callable
 from urllib.parse import parse_qs
 
-from app.accessibility.service_filters import filter_accessible_services
 from app.analytics.service_coverage import coverage_summary
 from app.config import Settings
 from app.database import SQLiteDatabase
+from app.locations import geographic_bounds
 from app.models import ReportStatus
 from app.quality import stale_listings
 from app.repositories import (
@@ -144,18 +144,14 @@ class NestApplication:
             page_size = self._int(query, "page_size", self.settings.default_page_size)
             if page < 1 or not 1 <= page_size <= self.settings.max_page_size:
                 raise ValueError("page must be positive and page_size must be within the configured limit")
-            services = self.catalog.list_services(
-                category=category, status=status, limit=500, offset=0
+            accessibility_filters = tuple(
+                name for name in (
+                    "wheelchair_accessible", "accessible_toilet", "step_free_access",
+                    "hearing_support", "visual_support",
+                )
+                if self._bool(query, name)
             )
-            accessibility_options = {
-                "wheelchair_accessible": self._bool(query, "wheelchair_accessible"),
-                "accessible_toilet": self._bool(query, "accessible_toilet"),
-                "step_free_access": self._bool(query, "step_free_access"),
-                "hearing_support": self._bool(query, "hearing_support"),
-                "visual_support": self._bool(query, "visual_support"),
-                "verified_only": not operator,
-            }
-            services = filter_accessible_services(services, **accessibility_options)
+            offset = (page - 1) * page_size
             if "latitude" in query or "longitude" in query:
                 if "latitude" not in query or "longitude" not in query:
                     raise ValueError("latitude and longitude must be supplied together")
@@ -163,20 +159,33 @@ class NestApplication:
                 radius = float(query.get("radius_km", "5"))
                 if radius > self.settings.max_search_radius_km:
                     raise ValueError("radius_km exceeds the configured maximum")
+                latitude_bounds, longitude_ranges = geographic_bounds(latitude, longitude, radius)
+                candidates, _ = self.catalog.search_services(
+                    category=category,
+                    status=status,
+                    accessibility=accessibility_filters,
+                    latitude_bounds=latitude_bounds,
+                    longitude_ranges=longitude_ranges,
+                    limit=None,
+                )
                 nearby = nearby_services(
-                    services, latitude=latitude, longitude=longitude,
+                    candidates, latitude=latitude, longitude=longitude,
                     radius_km=radius, verified_only=not operator,
                 )
                 total = len(nearby)
-                offset = (page - 1) * page_size
                 items = [
                     {"service": item.to_dict(), "distance_km": round(distance, 3)}
                     for item, distance in nearby[offset:offset + page_size]
                 ]
             else:
-                total = len(services)
-                offset = (page - 1) * page_size
-                items = [item.to_dict() for item in services[offset:offset + page_size]]
+                services, total = self.catalog.search_services(
+                    category=category,
+                    status=status,
+                    accessibility=accessibility_filters,
+                    limit=page_size,
+                    offset=offset,
+                )
+                items = [item.to_dict() for item in services]
             return 200, {
                 "items": items,
                 "pagination": {

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Replaced capped catalogue scans with database-side filtering and exact pagination.
+- Added indexed geospatial bounding-box search with antimeridian and polar support.
+
 - Added a paginated operator audit-history API and activity panel.
 
 ## 0.2.0 - 2026-12-28

@@ -59,6 +59,66 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(result["pagination"]["total"], 1)
         self.assertEqual(result["items"][0]["service"]["name"], "Ward Water Point")
 
+    def test_service_search_paginates_beyond_the_old_500_record_limit(self):
+        for index in range(505):
+            self.app.catalog.create_service({
+                "name": f"Service {index:03d}", "category": "other",
+                "latitude": 0, "longitude": 0, "address": f"Location {index}",
+            })
+        status, result, _ = self.request(
+            "GET", "/api/v1/services?page=6&page_size=100", token="test-token"
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["pagination"]["total"], 505)
+        self.assertEqual(len(result["items"]), 5)
+        self.assertEqual(result["pagination"]["pages"], 6)
+
+    def test_accessibility_filter_is_applied_in_database(self):
+        self.app.catalog.create_service({
+            "name": "Accessible tap", "category": "water",
+            "latitude": 26.8, "longitude": 80.9, "address": "Ward 1",
+            "status": "verified",
+            "accessibility": {"wheelchair_accessible": True, "step_free_access": True},
+        })
+        self.app.catalog.create_service({
+            "name": "Standard tap", "category": "water",
+            "latitude": 26.8, "longitude": 80.9, "address": "Ward 2",
+            "status": "verified",
+            "accessibility": {"wheelchair_accessible": False},
+        })
+        status, result, _ = self.request(
+            "GET", "/api/v1/services?wheelchair_accessible=true"
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["pagination"]["total"], 1)
+        self.assertEqual(result["items"][0]["name"], "Accessible tap")
+
+    def test_nearby_search_handles_antimeridian_crossing(self):
+        self.app.catalog.create_service({
+            "name": "Eastern facility", "category": "other",
+            "latitude": 0, "longitude": 179.9, "address": "East",
+            "status": "verified",
+        })
+        self.app.catalog.create_service({
+            "name": "Western facility", "category": "other",
+            "latitude": 0, "longitude": -179.9, "address": "West",
+            "status": "verified",
+        })
+        self.app.catalog.create_service({
+            "name": "Far facility", "category": "other",
+            "latitude": 0, "longitude": 170, "address": "Far",
+            "status": "verified",
+        })
+        status, result, _ = self.request(
+            "GET", "/api/v1/services?latitude=0&longitude=179.9&radius_km=50"
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["pagination"]["total"], 2)
+        self.assertEqual(
+            {item["service"]["name"] for item in result["items"]},
+            {"Eastern facility", "Western facility"},
+        )
+
     def test_report_submission_and_moderation(self):
         payload = {
             "name": "Local Pharmacy", "category": "pharmacy",

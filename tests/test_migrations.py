@@ -14,11 +14,11 @@ class MigrationTests(unittest.TestCase):
                 rows = connection.execute(
                     "SELECT version, name FROM schema_migrations ORDER BY version"
                 ).fetchall()
-                self.assertEqual([row["version"] for row in rows], [1, 2, 3])
+                self.assertEqual([row["version"] for row in rows], [1, 2, 3, 4])
             database.initialize()
             with database.read() as connection:
                 count = connection.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0]
-                self.assertEqual(count, 3)
+                self.assertEqual(count, 4)
             database.close()
 
             reopened = SQLiteDatabase(database_path)

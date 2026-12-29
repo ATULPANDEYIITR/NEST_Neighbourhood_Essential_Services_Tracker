@@ -49,6 +49,34 @@ class ServiceCatalog:
         return self.services.list(category=parsed_category, status=parsed_status,
                                   limit=limit, offset=offset)
 
+    def search_services(
+        self,
+        *,
+        category: str | None = None,
+        status: str | None = None,
+        accessibility: tuple[str, ...] = (),
+        latitude_bounds: tuple[float, float] | None = None,
+        longitude_ranges: tuple[tuple[float, float], ...] | None = None,
+        limit: int | None = 25,
+        offset: int = 0,
+    ) -> tuple[list[ServiceListing], int]:
+        """Return an exact-count database search or spatial candidate set."""
+        if limit is not None and not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        if offset < 0 or (limit is None and offset):
+            raise ValueError("offset must be non-negative and requires a page limit")
+        parsed_category = ServiceCategory(category) if category else None
+        parsed_status = VerificationStatus(status) if status else None
+        return self.services.search(
+            category=parsed_category,
+            status=parsed_status,
+            accessibility=accessibility,
+            latitude_bounds=latitude_bounds,
+            longitude_ranges=longitude_ranges,
+            limit=limit,
+            offset=offset,
+        )
+
     def update_service(self, service_id: int, changes: dict[str, Any],
                        *, actor: str = "operator", expected_version: int | None = None) -> ServiceListing:
         current = self.get_service(service_id)

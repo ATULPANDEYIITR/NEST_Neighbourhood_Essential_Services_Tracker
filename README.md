@@ -7,7 +7,7 @@ The current release provides a validated Python domain model, transactional SQLi
 ## Capabilities
 
 - **Service catalogue:** create, read, update, and verify neighbourhood service listings.
-- **Location search:** distance-aware discovery using validated coordinates and Haversine distance.
+- **Location search:** SQL-indexed geographic bounding-box candidate retrieval followed by exact Haversine distance ranking, including antimeridian and polar handling.
 - **Accessibility:** wheelchair access, accessible toilets, step-free access, hearing support, and visual support filters.
 - **Community corrections:** submit reports about inaccurate or outdated listings and process an operator moderation queue.
 - **Trust and quality:** pending/verified/rejected states, conservative duplicate candidates, stale-listing checks, completeness scoring, audit events, and a paginated operator activity feed.
@@ -74,7 +74,7 @@ app/
   backup.py             Consistent SQLite backup
   config.py             Environment-backed settings
   database.py           SQLite schema and transaction manager
-  locations.py          Geographic distance helpers
+  locations.py          Geographic distance and bounding-box helpers
   models.py             Validated domain entities
   quality.py            Staleness and completeness checks
   reports.py            Community report workflow
@@ -127,7 +127,7 @@ GitHub Actions runs the test and lint suite on Python 3.11 and 3.13.
 
 ## Current limitations
 
-NEST currently has no external geocoding provider, identity-provider integration, per-user RBAC, cross-host distributed rate limiter, notifications, or PostGIS backend. Nearby search is capped at 500 candidate records per request, and opening hours are community-supplied rather than live. Production deployment requires TLS, managed secrets, network restrictions, monitoring, off-host backups, and restore testing.
+NEST currently has no external geocoding provider, identity-provider integration, per-user RBAC, cross-host distributed rate limiter, notifications, or PostGIS backend. Coverage and stale-listing analytics still use bounded 500-record samples and should be converted to database aggregates for very large catalogues. Opening hours are community-supplied rather than live. Production deployment requires TLS, managed secrets, network restrictions, monitoring, off-host backups, and restore testing.
 
 ## License
 

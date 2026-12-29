@@ -36,6 +36,14 @@ MIGRATIONS: tuple[tuple[int, str, str], ...] = (
             ON audit_events(actor, created_at DESC, id DESC);
         """,
     ),
+    (
+        4,
+        "composite index for filtered geospatial service discovery",
+        """
+        CREATE INDEX IF NOT EXISTS idx_services_status_category_geo
+            ON services(status, category, latitude, longitude);
+        """,
+    ),
 )
 
 

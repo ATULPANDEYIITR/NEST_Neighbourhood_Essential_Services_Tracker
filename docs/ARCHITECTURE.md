@@ -7,7 +7,8 @@ NEST is a Python 3.11+ application with a dependency-free domain and persistence
 - **Domain (app/models.py):** immutable, validated service listings, accessibility features, verification states, and community reports.
 - **Persistence (app/database.py, app/repositories.py, app/migrations.py):** SQLite schema, versioned migrations, transactions, parameterized SQL, foreign keys, indexes, and optimistic version checks.
 - **Use cases (app/services/):** catalogue operations, moderation and duplicate policy.
-- **Discovery (app/locations.py, app/services/location_matching.py):** Haversine distance, nearby search, and conservative duplicate candidates.
+- **Discovery (app/locations.py, app/services/location_matching.py):** indexed SQLite bounding-box candidate selection, exact Haversine distance ranking, antimeridian/polar handling, and conservative duplicate candidates.
+- **Catalogue queries (app/repositories.py, app/services/__init__.py):** parameterized SQL filters, exact count queries, accessibility JSON predicates, and database-side pagination.
 - **Reporting and analytics (app/reports.py, app/analytics/):** moderation queue and metrics based only on supplied records.
 - **HTTP (app/api.py):** JSON request validation, versioned routes, error mapping, request IDs and security headers.
 - **Abuse controls (app/rate_limiting.py):** atomic SQLite fixed-window counters keyed by HMAC fingerprints of WSGI client addresses; raw network addresses are not stored.

@@ -30,7 +30,9 @@ Set a strong random token in the process environment. If no token is configured,
 
 GET /services?category=pharmacy&page=1&page_size=25
 
-Nearby search requires both coordinates:
+Service discovery applies category, accessibility, and status filters in SQLite and returns exact result totals for the selected filter set. Page limits are applied in the database rather than truncating the catalogue at 500 rows.
+
+Nearby search requires both coordinates. NEST first uses indexed geographic bounding boxes to retrieve candidates, then applies exact Haversine distance filtering and distance ordering. Antimeridian-crossing searches use split longitude ranges; polar searches include all longitudes.
 
 GET /services?latitude=26.8467&longitude=80.9462&radius_km=5
 
