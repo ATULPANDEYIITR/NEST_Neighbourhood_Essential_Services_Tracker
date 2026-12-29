@@ -22,3 +22,44 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     delta_lambda = math.radians(lon2 - lon1)
     a = math.sin(delta_phi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(delta_lambda / 2) ** 2
     return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(min(1.0, a)))
+
+
+
+def geographic_bounds(
+    latitude: float, longitude: float, radius_km: float
+) -> tuple[tuple[float, float], tuple[tuple[float, float], ...]]:
+    """Return a conservative latitude/longitude box for a radius search.
+
+    Longitude ranges are split when the search crosses the antimeridian. If the
+    search circle reaches a pole, all longitudes are included to avoid false negatives.
+    Exact inclusion is still decided by the Haversine distance calculation.
+    """
+    haversine_km(latitude, longitude, latitude, longitude)
+    if (
+        isinstance(radius_km, bool)
+        or not isinstance(radius_km, (int, float))
+        or not math.isfinite(radius_km)
+        or not 0 < radius_km <= 500
+    ):
+        raise ValueError("radius_km must be finite, greater than 0 and at most 500")
+
+    angular_distance = radius_km / EARTH_RADIUS_KM
+    center_latitude = math.radians(latitude)
+    min_latitude = max(-math.pi / 2, center_latitude - angular_distance)
+    max_latitude = min(math.pi / 2, center_latitude + angular_distance)
+    latitude_bounds = (math.degrees(min_latitude), math.degrees(max_latitude))
+
+    if min_latitude <= -math.pi / 2 or max_latitude >= math.pi / 2:
+        longitude_ranges = ((-180.0, 180.0),)
+    else:
+        ratio = math.sin(angular_distance) / math.cos(center_latitude)
+        longitude_delta = math.degrees(math.asin(min(1.0, max(-1.0, ratio))))
+        west = longitude - longitude_delta
+        east = longitude + longitude_delta
+        if west < -180.0:
+            longitude_ranges = ((west + 360.0, 180.0), (-180.0, east))
+        elif east > 180.0:
+            longitude_ranges = ((west, 180.0), (-180.0, east - 360.0))
+        else:
+            longitude_ranges = ((west, east),)
+    return latitude_bounds, longitude_ranges

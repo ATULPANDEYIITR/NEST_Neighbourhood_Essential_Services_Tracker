@@ -2,17 +2,17 @@
 
 NEST is a community-maintained application for discovering and maintaining information about neighbourhood essentials such as drinking-water points, public toilets, pharmacies, healthcare facilities, repair shops, groceries, and shelters.
 
-The current release provides a validated Python domain model, transactional SQLite persistence, verified-only public discovery, proximity search, accessibility filters, community correction reports, operator verification, duplicate checks, stale-listing review, audit events, coverage analytics, a responsive browser interface, a JSON REST API, database backup, Docker deployment, and GitHub Actions CI.
+The current release provides a validated Python domain model, transactional SQLite persistence, verified-only public discovery, proximity search, accessibility filters, community correction reports with privacy-preserving abuse controls, operator verification, duplicate checks, stale-listing review, audit events, coverage analytics, a responsive browser interface, a JSON REST API, database backup, Docker deployment, and GitHub Actions CI.
 
 ## Capabilities
 
 - **Service catalogue:** create, read, update, and verify neighbourhood service listings.
-- **Location search:** distance-aware discovery using validated coordinates and Haversine distance.
+- **Location search:** SQL-indexed geographic bounding-box candidate retrieval followed by exact Haversine distance ranking, including antimeridian and polar handling.
 - **Accessibility:** wheelchair access, accessible toilets, step-free access, hearing support, and visual support filters.
 - **Community corrections:** submit reports about inaccurate or outdated listings and process an operator moderation queue.
-- **Trust and quality:** pending/verified/rejected states, conservative duplicate candidates, stale-listing checks, completeness scoring, and audit events.
+- **Trust and quality:** pending/verified/rejected states, conservative duplicate candidates, stale-listing checks, completeness scoring, audit events, and a paginated operator activity feed.
 - **Analytics:** category counts, verification rate, accessibility coverage, and report status summaries.
-- **Security:** bearer-token protection for operator operations, input validation, size limits, parameterized SQL, safe error responses, and optimistic concurrency.
+- **Security:** bearer-token protection for operator operations, constant-time token comparison, privacy-preserving SQLite-backed public-report rate limiting, input validation, size limits, parameterized SQL, safe error responses, and optimistic concurrency.
 - **Operations:** SQLite online backup, health endpoint, non-root Docker image, Compose configuration, and CI tests.
 
 ## Requirements
@@ -59,6 +59,7 @@ The application is available at http://localhost:8000. Persisted data lives in t
 - POST /api/v1/reports/{id}/review (operator token)
 - GET /api/v1/analytics/coverage
 - GET /api/v1/quality/stale (operator token)
+- GET /api/v1/audit-events (operator token, filters and pagination)
 
 See the API documentation for request payloads, filters, status codes, and authentication.
 
@@ -73,12 +74,13 @@ app/
   backup.py             Consistent SQLite backup
   config.py             Environment-backed settings
   database.py           SQLite schema and transaction manager
-  locations.py          Geographic distance helpers
+  locations.py          Geographic distance and bounding-box helpers
   models.py             Validated domain entities
   quality.py            Staleness and completeness checks
   reports.py            Community report workflow
   repositories.py       Persistence and audit repositories
   security.py           Bearer-token validation
+  rate_limiting.py      HMAC-fingerprinted SQLite rate limiting
   cli.py                Operational commands
   static.py             Allow-listed static file middleware
   web.py                Combined browser and API WSGI entry point
@@ -103,7 +105,10 @@ GitHub Actions runs the test and lint suite on Python 3.11 and 3.13.
 | Variable | Default | Purpose |
 |---|---|---|
 | NEST_DATABASE_PATH | data/nest.sqlite3 | SQLite database path |
-| NEST_API_TOKEN | unset | Required for operator writes |
+| NEST_API_TOKEN | unset | Required for operator writes; fallback HMAC key for rate-limit fingerprints |
+| NEST_RATE_LIMIT_SECRET | NEST_API_TOKEN | Optional dedicated secret for rate-limit fingerprints (minimum 32 characters) |
+| NEST_PUBLIC_REPORT_RATE_LIMIT | 10 | Public correction reports per client per window |
+| NEST_PUBLIC_REPORT_RATE_WINDOW_SECONDS | 3600 | Fixed rate-limit window in seconds |
 | NEST_MAX_REQUEST_BYTES | 1048576 | Maximum JSON request body |
 | NEST_DEFAULT_PAGE_SIZE | 25 | Default page size |
 | NEST_MAX_PAGE_SIZE | 100 | API page-size ceiling |
@@ -114,6 +119,7 @@ GitHub Actions runs the test and lint suite on Python 3.11 and 3.13.
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [Prioritized engineering roadmap](docs/ROADMAP.md)
 - [API reference](docs/API.md)
 - [Security controls](docs/SECURITY.md)
 - [Operations and backup guide](docs/OPERATIONS.md)
@@ -122,7 +128,7 @@ GitHub Actions runs the test and lint suite on Python 3.11 and 3.13.
 
 ## Current limitations
 
-NEST currently has no browser frontend, geocoding provider, identity-provider integration, per-user RBAC, distributed rate limiter, notifications, or PostGIS backend. Nearby search is capped at 500 candidate records per request, and opening hours are community-supplied rather than live. Production deployment requires TLS, managed secrets, network restrictions, monitoring, off-host backups, and restore testing.
+NEST currently has no external geocoding provider, identity-provider integration, per-user RBAC, cross-host distributed rate limiter, notifications, or PostGIS backend. Coverage and stale-listing analytics still use bounded 500-record samples and should be converted to database aggregates for very large catalogues. Opening hours are community-supplied rather than live. Production deployment requires TLS, managed secrets, network restrictions, monitoring, off-host backups, and restore testing.
 
 ## License
 

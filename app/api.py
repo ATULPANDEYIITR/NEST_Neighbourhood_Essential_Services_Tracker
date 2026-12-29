@@ -5,20 +5,22 @@ from __future__ import annotations
 import json
 import logging
 import re
+import secrets
 import uuid
 from http import HTTPStatus
 from typing import Any, Callable
 from urllib.parse import parse_qs
 
-from app.accessibility.service_filters import filter_accessible_services
 from app.analytics.service_coverage import coverage_summary
 from app.config import Settings
 from app.database import SQLiteDatabase
+from app.locations import geographic_bounds
 from app.models import ReportStatus
 from app.quality import stale_listings
 from app.repositories import (
     AuditRepository, ConcurrentUpdateError, ReportRepository, ServiceRepository,
 )
+from app.rate_limiting import PublicReportRateLimiter, RateLimitExceeded
 from app.reports import ReportManager
 from app.security import is_authorized
 from app.services import NotFoundError, ServiceCatalog
@@ -42,9 +44,21 @@ class NestApplication:
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or Settings.from_env()
         self.database = SQLiteDatabase(self.settings.database_path)
+        rate_limit_secret = (
+            self.settings.rate_limit_secret
+            or self.settings.api_token
+            or secrets.token_bytes(32)
+        )
+        self.report_rate_limiter = PublicReportRateLimiter(
+            self.database,
+            secret=rate_limit_secret,
+            limit=self.settings.public_report_rate_limit,
+            window_seconds=self.settings.public_report_rate_window_seconds,
+        )
         service_repository = ServiceRepository(self.database)
         report_repository = ReportRepository(self.database)
         audit_repository = AuditRepository(self.database)
+        self.audit_repository = audit_repository
         self.catalog = ServiceCatalog(service_repository, report_repository, audit_repository)
         self.report_repository = report_repository
         self.reports = ReportManager(self.catalog, report_repository)
@@ -130,18 +144,14 @@ class NestApplication:
             page_size = self._int(query, "page_size", self.settings.default_page_size)
             if page < 1 or not 1 <= page_size <= self.settings.max_page_size:
                 raise ValueError("page must be positive and page_size must be within the configured limit")
-            services = self.catalog.list_services(
-                category=category, status=status, limit=500, offset=0
+            accessibility_filters = tuple(
+                name for name in (
+                    "wheelchair_accessible", "accessible_toilet", "step_free_access",
+                    "hearing_support", "visual_support",
+                )
+                if self._bool(query, name)
             )
-            accessibility_options = {
-                "wheelchair_accessible": self._bool(query, "wheelchair_accessible"),
-                "accessible_toilet": self._bool(query, "accessible_toilet"),
-                "step_free_access": self._bool(query, "step_free_access"),
-                "hearing_support": self._bool(query, "hearing_support"),
-                "visual_support": self._bool(query, "visual_support"),
-                "verified_only": not operator,
-            }
-            services = filter_accessible_services(services, **accessibility_options)
+            offset = (page - 1) * page_size
             if "latitude" in query or "longitude" in query:
                 if "latitude" not in query or "longitude" not in query:
                     raise ValueError("latitude and longitude must be supplied together")
@@ -149,20 +159,33 @@ class NestApplication:
                 radius = float(query.get("radius_km", "5"))
                 if radius > self.settings.max_search_radius_km:
                     raise ValueError("radius_km exceeds the configured maximum")
+                latitude_bounds, longitude_ranges = geographic_bounds(latitude, longitude, radius)
+                candidates, _ = self.catalog.search_services(
+                    category=category,
+                    status=status,
+                    accessibility=accessibility_filters,
+                    latitude_bounds=latitude_bounds,
+                    longitude_ranges=longitude_ranges,
+                    limit=None,
+                )
                 nearby = nearby_services(
-                    services, latitude=latitude, longitude=longitude,
+                    candidates, latitude=latitude, longitude=longitude,
                     radius_km=radius, verified_only=not operator,
                 )
                 total = len(nearby)
-                offset = (page - 1) * page_size
                 items = [
                     {"service": item.to_dict(), "distance_km": round(distance, 3)}
                     for item, distance in nearby[offset:offset + page_size]
                 ]
             else:
-                total = len(services)
-                offset = (page - 1) * page_size
-                items = [item.to_dict() for item in services[offset:offset + page_size]]
+                services, total = self.catalog.search_services(
+                    category=category,
+                    status=status,
+                    accessibility=accessibility_filters,
+                    limit=page_size,
+                    offset=offset,
+                )
+                items = [item.to_dict() for item in services]
             return 200, {
                 "items": items,
                 "pagination": {
@@ -221,6 +244,14 @@ class NestApplication:
 
         report_match = re.fullmatch(r"/api/v1/services/(\d+)/reports", path)
         if method == "POST" and report_match:
+            decision = self.report_rate_limiter.consume(str(environ.get("REMOTE_ADDR", "")))
+            rate_headers = [
+                ("RateLimit-Limit", str(decision.limit)),
+                ("RateLimit-Remaining", str(decision.remaining)),
+                ("RateLimit-Reset", str(decision.reset_at)),
+            ]
+            if not decision.allowed:
+                raise RateLimitExceeded(decision.retry_after, decision.limit, decision.reset_at)
             payload = self._read_json(environ)
             self._only_fields(payload, {"reason", "details", "reporter_id"})
             reason = payload.get("reason")
@@ -230,7 +261,7 @@ class NestApplication:
                 int(report_match.group(1)), reason, str(payload.get("details", "")),
                 reporter_id=payload.get("reporter_id"),
             )
-            return 201, report.to_dict(), []
+            return 201, report.to_dict(), rate_headers
 
         if method == "GET" and path == "/api/v1/reports":
             self._operator(environ)
@@ -248,6 +279,34 @@ class NestApplication:
                 raise ValueError("status is required")
             report = self.reports.review(int(review_match.group(1)), status, actor="api-operator")
             return 200, report.to_dict(), []
+
+        if method == "GET" and path == "/api/v1/audit-events":
+            self._operator(environ)
+            page = self._int(query, "page", 1)
+            page_size = self._int(query, "page_size", self.settings.default_page_size)
+            if page < 1 or not 1 <= page_size <= self.settings.max_page_size:
+                raise ValueError("page must be positive and page_size must be within the configured limit")
+            filters: dict[str, str] = {}
+            for name in ("actor", "action", "entity_type", "entity_id"):
+                value = query.get(name)
+                if value is not None:
+                    if len(value) > 160:
+                        raise ValueError(f"{name} filter must not exceed 160 characters")
+                    filters[name] = value
+            items, total = self.audit_repository.list(
+                **filters,
+                limit=page_size,
+                offset=(page - 1) * page_size,
+            )
+            return 200, {
+                "items": items,
+                "pagination": {
+                    "page": page,
+                    "page_size": page_size,
+                    "total": total,
+                    "pages": (total + page_size - 1) // page_size,
+                },
+            }, []
 
         if method == "GET" and path == "/api/v1/analytics/coverage":
             operator = is_authorized(environ, self.settings.api_token)
@@ -274,6 +333,18 @@ class NestApplication:
         request_id = uuid.uuid4().hex
         try:
             status, payload, extra_headers = self.dispatch(environ)
+        except RateLimitExceeded as exc:
+            status, payload = 429, {
+                "error": "rate_limited",
+                "message": "Too many correction reports were submitted. Try again later.",
+                "retry_after_seconds": exc.retry_after,
+            }
+            extra_headers = [
+                ("Retry-After", str(exc.retry_after)),
+                ("RateLimit-Limit", str(exc.limit)),
+                ("RateLimit-Remaining", "0"),
+                ("RateLimit-Reset", str(exc.reset_at)),
+            ]
         except RequestTooLargeError as exc:
             status, payload, extra_headers = 413, {"error": "payload_too_large", "message": str(exc)}, []
         except ConfigurationError as exc:

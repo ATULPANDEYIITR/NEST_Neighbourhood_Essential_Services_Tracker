@@ -10,6 +10,40 @@ from app.database import SCHEMA
 
 MIGRATIONS: tuple[tuple[int, str, str], ...] = (
     (1, "initial service catalogue and community reporting schema", SCHEMA),
+    (
+        2,
+        "privacy-preserving public report rate-limit buckets",
+        """
+        CREATE TABLE IF NOT EXISTS rate_limit_buckets (
+            bucket_key TEXT PRIMARY KEY,
+            window_started_at INTEGER NOT NULL,
+            request_count INTEGER NOT NULL CHECK (request_count > 0),
+            expires_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_rate_limit_buckets_expiry
+            ON rate_limit_buckets(expires_at);
+        """,
+    ),
+    (
+        3,
+        "indexes for operator audit history queries",
+        """
+        CREATE INDEX IF NOT EXISTS idx_audit_created_id
+            ON audit_events(created_at DESC, id DESC);
+        CREATE INDEX IF NOT EXISTS idx_audit_action_created_id
+            ON audit_events(action, created_at DESC, id DESC);
+        CREATE INDEX IF NOT EXISTS idx_audit_actor_created_id
+            ON audit_events(actor, created_at DESC, id DESC);
+        """,
+    ),
+    (
+        4,
+        "composite index for filtered geospatial service discovery",
+        """
+        CREATE INDEX IF NOT EXISTS idx_services_status_category_geo
+            ON services(status, category, latitude, longitude);
+        """,
+    ),
 )
 
 

@@ -11,6 +11,11 @@ from app.models import (
     ServiceListing, VerificationStatus, utc_now,
 )
 
+_ACCESSIBILITY_FILTER_FIELDS = frozenset({
+    "wheelchair_accessible", "accessible_toilet", "step_free_access",
+    "hearing_support", "visual_support",
+})
+
 
 class ServiceRepository:
     def __init__(self, database: SQLiteDatabase) -> None:
@@ -69,6 +74,67 @@ class ServiceRepository:
                 params,
             ).fetchall()
         return [self._from_row(row) for row in rows]
+
+    def search(
+        self,
+        *,
+        category: ServiceCategory | None = None,
+        status: VerificationStatus | None = None,
+        accessibility: tuple[str, ...] = (),
+        latitude_bounds: tuple[float, float] | None = None,
+        longitude_ranges: tuple[tuple[float, float], ...] | None = None,
+        limit: int | None = 25,
+        offset: int = 0,
+    ) -> tuple[list[ServiceListing], int]:
+        """Search in SQLite, optionally returning every spatial bounding-box candidate."""
+        if (limit is not None and not 1 <= limit <= 500) or offset < 0:
+            raise ValueError("search limit must be 1..500 and offset must be non-negative")
+        if limit is None and offset:
+            raise ValueError("offset cannot be used without a search limit")
+        unknown_features = set(accessibility) - _ACCESSIBILITY_FILTER_FIELDS
+        if unknown_features:
+            raise ValueError(f"unsupported accessibility filters: {', '.join(sorted(unknown_features))}")
+
+        clauses: list[str] = []
+        params: list[Any] = []
+        if category is not None:
+            clauses.append("category = ?")
+            params.append(category.value)
+        if status is not None:
+            clauses.append("status = ?")
+            params.append(status.value)
+        for feature in accessibility:
+            clauses.append("json_extract(accessibility, ?) = 1")
+            params.append(f"$.{feature}")
+        if latitude_bounds is not None:
+            min_latitude, max_latitude = latitude_bounds
+            clauses.append("latitude BETWEEN ? AND ?")
+            params.extend((min_latitude, max_latitude))
+        if longitude_ranges is not None:
+            if not longitude_ranges:
+                raise ValueError("longitude_ranges must not be empty")
+            longitude_clauses = []
+            for west, east in longitude_ranges:
+                longitude_clauses.append("longitude BETWEEN ? AND ?")
+                params.extend((west, east))
+            clauses.append("(" + " OR ".join(longitude_clauses) + ")")
+
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self.database.read() as connection:
+            total = int(
+                connection.execute(f"SELECT COUNT(*) FROM services{where}", params).fetchone()[0]
+            )
+            sql = (
+                "SELECT * FROM services"
+                + where
+                + " ORDER BY updated_at DESC, id DESC"
+            )
+            query_params = list(params)
+            if limit is not None:
+                sql += " LIMIT ? OFFSET ?"
+                query_params.extend((limit, offset))
+            rows = connection.execute(sql, query_params).fetchall()
+        return [self._from_row(row) for row in rows], total
 
     def save(self, listing: ServiceListing, *, expected_version: int) -> ServiceListing:
         with self.database.transaction() as connection:
@@ -157,6 +223,57 @@ class AuditRepository:
                 (actor, action, entity_type, str(entity_id),
                  json.dumps(metadata or {}, separators=(",", ":"), sort_keys=True), utc_now()),
             )
+
+
+    def list(
+        self,
+        *,
+        actor: str | None = None,
+        action: str | None = None,
+        entity_type: str | None = None,
+        entity_id: str | None = None,
+        limit: int = 25,
+        offset: int = 0,
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Return a filtered audit page and its total count."""
+        if not 1 <= limit <= 500 or offset < 0:
+            raise ValueError("audit limit must be 1..500 and offset must be non-negative")
+        clauses: list[str] = []
+        params: list[Any] = []
+        for column, value in (
+            ("actor", actor),
+            ("action", action),
+            ("entity_type", entity_type),
+            ("entity_id", entity_id),
+        ):
+            if value is not None:
+                clauses.append(f"{column} = ?")
+                params.append(value)
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self.database.read() as connection:
+            total = int(
+                connection.execute(
+                    f"SELECT COUNT(*) FROM audit_events{where}", params
+                ).fetchone()[0]
+            )
+            rows = connection.execute(
+                f"""SELECT id, actor, action, entity_type, entity_id, metadata, created_at
+                    FROM audit_events{where}
+                    ORDER BY id DESC LIMIT ? OFFSET ?""",
+                [*params, limit, offset],
+            ).fetchall()
+        events: list[dict[str, Any]] = []
+        for row in rows:
+            events.append({
+                "id": int(row["id"]),
+                "actor": row["actor"],
+                "action": row["action"],
+                "entity_type": row["entity_type"],
+                "entity_id": row["entity_id"],
+                "metadata": json.loads(row["metadata"]),
+                "created_at": row["created_at"],
+            })
+        return events, total
 
 
 class ConcurrentUpdateError(RuntimeError):
